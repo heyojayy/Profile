@@ -28,10 +28,13 @@
       entries.forEach(function (entry) {
         if (entry.isIntersecting) {
           entry.target.classList.add("in");
-          io.unobserve(entry.target);
+        } else if (entry.boundingClientRect.top > 0) {
+          // The part is below the screen again after scrolling up.
+          // Hide it so it fades in once more on the next scroll down.
+          entry.target.classList.remove("in");
         }
       });
-    }, { rootMargin: "0px 0px -8% 0px", threshold: 0.12 });
+    }, { rootMargin: "0px 0px -8% 0px", threshold: 0.08 });
 
     revealEls.forEach(function (el) { io.observe(el); });
   }
