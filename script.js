@@ -1,198 +1,320 @@
 /* ============================================================
-   heyojayy — ascii slides
-   Navigation: keys, buttons, dots, wheel, swipe
+   heyojayy — portfolio
+   Nav state, scroll reveal, particle wave and particle tree
    ============================================================ */
 (function () {
   "use strict";
 
-  var root = document.documentElement;
   var reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-  /* ---------- Theme toggle ---------- */
-  var themeToggle = document.getElementById("themeToggle");
+  /* ---------- Nav on scroll ---------- */
+  var nav = document.getElementById("nav");
 
-  function applyTheme(theme) {
-    root.setAttribute("data-theme", theme);
-    var meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.setAttribute("content", theme === "light" ? "#f3f8fc" : "#05070a");
-    if (themeToggle) themeToggle.textContent = "theme: " + theme;
+  function onScroll() {
+    if (!nav) return;
+    nav.classList.toggle("is-stuck", window.scrollY > 24);
   }
 
-  var saved = null;
-  try { saved = localStorage.getItem("jay-theme"); } catch (e) {}
-  applyTheme(saved === "light" ? "light" : "dark");
+  onScroll();
+  window.addEventListener("scroll", onScroll, { passive: true });
 
-  if (themeToggle) {
-    themeToggle.addEventListener("click", function () {
-      var next = root.getAttribute("data-theme") === "dark" ? "light" : "dark";
-      applyTheme(next);
-      try { localStorage.setItem("jay-theme", next); } catch (e) {}
-    });
+  /* ---------- Reveal on scroll ---------- */
+  var revealEls = Array.prototype.slice.call(document.querySelectorAll(".reveal"));
+
+  if (reduceMotion || !("IntersectionObserver" in window)) {
+    revealEls.forEach(function (el) { el.classList.add("in"); });
+  } else {
+    var io = new IntersectionObserver(function (entries) {
+      entries.forEach(function (entry) {
+        if (entry.isIntersecting) {
+          entry.target.classList.add("in");
+          io.unobserve(entry.target);
+        }
+      });
+    }, { rootMargin: "0px 0px -8% 0px", threshold: 0.12 });
+
+    revealEls.forEach(function (el) { io.observe(el); });
   }
 
-  /* ---------- Slides ---------- */
-  var slides = Array.prototype.slice.call(document.querySelectorAll(".slide"));
-  var total = slides.length;
-  var current = 0;
+  /* ---------- Work cards: active card ---------- */
+  var cards = Array.prototype.slice.call(document.querySelectorAll(".card"));
 
-  var counter = document.getElementById("counter");
-  var nameEl = document.getElementById("slideName");
-  var fill = document.getElementById("progressFill");
-  var prevBtn = document.getElementById("prevBtn");
-  var nextBtn = document.getElementById("nextBtn");
-  var dotsWrap = document.getElementById("dots");
+  function setActiveCard(card) {
+    cards.forEach(function (c) { c.classList.toggle("is-active", c === card); });
+  }
 
-  function pad(n) { return (n < 10 ? "0" : "") + n; }
-
-  var dots = slides.map(function (slide, i) {
-    var dot = document.createElement("button");
-    dot.type = "button";
-    dot.className = "dot";
-    dot.setAttribute("aria-label", "Go to slide " + (i + 1) + " — " + (slide.getAttribute("data-name") || ""));
-    dot.addEventListener("click", function () { goTo(i); });
-    if (dotsWrap) dotsWrap.appendChild(dot);
-    return dot;
+  cards.forEach(function (card) {
+    card.addEventListener("pointerenter", function () { setActiveCard(card); });
+    card.addEventListener("focusin", function () { setActiveCard(card); });
   });
 
-  function goTo(index) {
-    index = Math.max(0, Math.min(total - 1, index));
-    current = index;
+  /* ---------- Canvas helper ---------- */
+  function setupCanvas(canvas) {
+    var ctx = canvas.getContext("2d");
+    var w = 0;
+    var h = 0;
+    var dpr = 1;
 
-    slides.forEach(function (slide, i) {
-      var active = i === current;
-      slide.classList.toggle("is-active", active);
-      slide.classList.toggle("is-before", i < current);
-      slide.setAttribute("aria-hidden", active ? "false" : "true");
-      if ("inert" in slide) slide.inert = !active;
-      if (active) slide.scrollTop = 0;
-    });
+    function resize() {
+      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      w = canvas.clientWidth;
+      h = canvas.clientHeight;
+      canvas.width = Math.max(1, Math.round(w * dpr));
+      canvas.height = Math.max(1, Math.round(h * dpr));
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
 
-    dots.forEach(function (dot, i) {
-      dot.classList.toggle("is-active", i === current);
-      if (i === current) dot.setAttribute("aria-current", "true");
-      else dot.removeAttribute("aria-current");
+    resize();
+    window.addEventListener("resize", function () {
+      resize();
+      if (canvas.onResize) canvas.onResize();
     });
 
-    if (counter) counter.textContent = pad(current + 1) + " / " + pad(total);
-    if (nameEl) nameEl.textContent = slides[current].getAttribute("data-name") || "";
-    if (fill) fill.style.width = ((current + 1) / total * 100) + "%";
-    if (prevBtn) prevBtn.disabled = current === 0;
-    if (nextBtn) nextBtn.disabled = current === total - 1;
-
-    var id = slides[current].id;
-    if (id && history.replaceState) {
-      try { history.replaceState(null, "", "#" + id); } catch (e) {}
-    }
+    return { ctx: ctx, resize: resize, w: function () { return w; }, h: function () { return h; } };
   }
 
-  function findSlide(id) {
-    for (var i = 0; i < total; i++) {
-      if (slides[i].id === id) return i;
-    }
-    return -1;
-  }
+  /* ---------- Particle wave ---------- */
+  function initWave() {
+    var canvas = document.getElementById("wave");
+    if (!canvas) return;
 
-  var start = findSlide(location.hash.slice(1));
-  goTo(start < 0 ? 0 : start);
+    var c = setupCanvas(canvas);
+    var ctx = c.ctx;
 
-  window.addEventListener("hashchange", function () {
-    var i = findSlide(location.hash.slice(1));
-    if (i >= 0 && i !== current) goTo(i);
-  });
+    var COUNT = 3600;
+    var parts = [];
 
-  /* ---------- Buttons ---------- */
-  if (prevBtn) prevBtn.addEventListener("click", function () { goTo(current - 1); });
-  if (nextBtn) nextBtn.addEventListener("click", function () { goTo(current + 1); });
-
-  /* ---------- In-page links ---------- */
-  document.addEventListener("click", function (e) {
-    var link = e.target.closest ? e.target.closest('a[href^="#"]') : null;
-    if (!link) return;
-    var i = findSlide(link.getAttribute("href").slice(1));
-    if (i >= 0) {
-      e.preventDefault();
-      goTo(i);
-    }
-  });
-
-  /* ---------- Keyboard ---------- */
-  document.addEventListener("keydown", function (e) {
-    if (e.altKey || e.ctrlKey || e.metaKey) return;
-    var key = e.key;
-    var onControl = e.target && e.target.closest ? e.target.closest("a, button") : null;
-
-    if (key === "ArrowRight" || key === "ArrowDown" || key === "PageDown" || (key === " " && !onControl)) {
-      e.preventDefault();
-      goTo(current + 1);
-    } else if (key === "ArrowLeft" || key === "ArrowUp" || key === "PageUp") {
-      e.preventDefault();
-      goTo(current - 1);
-    } else if (key === "Home") {
-      e.preventDefault();
-      goTo(0);
-    } else if (key === "End") {
-      e.preventDefault();
-      goTo(total - 1);
-    }
-  });
-
-  /* ---------- Wheel ---------- */
-  var wheelLock = false;
-  var wheelTimer = null;
-
-  window.addEventListener("wheel", function (e) {
-    var slide = slides[current];
-    var dy = e.deltaY;
-    if (Math.abs(dy) < 4) return;
-
-    // Let a tall slide scroll on its own first.
-    if (slide.scrollHeight - slide.clientHeight > 4) {
-      if (dy > 0 && slide.scrollTop + slide.clientHeight < slide.scrollHeight - 2) return;
-      if (dy < 0 && slide.scrollTop > 2) return;
+    for (var i = 0; i < COUNT; i++) {
+      var d = Math.random();
+      parts.push({
+        x: Math.random(),
+        d: d * d,                         // denser near the crest
+        sp: 0.3 + Math.random() * 1.4,    // drift speed
+        sz: Math.random() < 0.14 ? 2 : 1,
+        ph: Math.random() * Math.PI * 2
+      });
     }
 
-    if (wheelLock) {
-      e.preventDefault();
-      return;
+    function profile(x, t) {
+      // Big moving ridges
+      var v = 0.32;
+      v += 0.20 * Math.sin(x * 7.5 + t * 0.55);
+      v += 0.13 * Math.sin(x * 15.0 - t * 0.9 + 1.3);
+      v += 0.07 * Math.sin(x * 29.0 + t * 1.5 + 0.4);
+
+      // Three tall peaks that wander slowly
+      var peaks = [
+        [0.24 + 0.07 * Math.sin(t * 0.21), 0.080, 0.34 + 0.08 * Math.sin(t * 0.33)],
+        [0.52 + 0.06 * Math.sin(t * 0.17 + 2.0), 0.060, 0.24 + 0.07 * Math.sin(t * 0.27 + 1.0)],
+        [0.80 + 0.06 * Math.sin(t * 0.19 + 4.0), 0.075, 0.28 + 0.07 * Math.sin(t * 0.24 + 2.4)]
+      ];
+
+      for (var k = 0; k < peaks.length; k++) {
+        var dx = x - peaks[k][0];
+        v += peaks[k][2] * Math.exp(-(dx * dx) / (2 * peaks[k][1] * peaks[k][1]));
+      }
+
+      // Taper the ends so the wave sits in the frame
+      var edge = Math.min(1, Math.min(x, 1 - x) / 0.07);
+      v *= 0.25 + 0.75 * edge;
+
+      return Math.max(0.06, Math.min(1, v));
     }
-    if (Math.abs(dy) < 18) return;
 
-    e.preventDefault();
-    wheelLock = true;
-    goTo(current + (dy > 0 ? 1 : -1));
-    clearTimeout(wheelTimer);
-    wheelTimer = setTimeout(function () { wheelLock = false; }, 850);
-  }, { passive: false });
+    function colorFor(d, ridge) {
+      // crest: pale pink → yellow → orange → deep red
+      var v = d * (0.55 + ridge * 0.6);
+      if (v < 0.045) return "255,196,186";
+      if (v < 0.15) return "255,209,63";
+      if (v < 0.34) return "255,128,28";
+      if (v < 0.7) return "236,58,52";
+      return "196,22,58";
+    }
 
-  /* ---------- Touch swipe ---------- */
-  var startX = 0;
-  var startY = 0;
-  var tracking = false;
+    function draw(t) {
+      var w = c.w();
+      var h = c.h();
+      if (!w || !h) return;
 
-  window.addEventListener("touchstart", function (e) {
-    if (e.touches.length !== 1) return;
-    tracking = true;
-    startX = e.touches[0].clientX;
-    startY = e.touches[0].clientY;
-  }, { passive: true });
+      ctx.clearRect(0, 0, w, h);
+      ctx.globalCompositeOperation = "lighter";
 
-  window.addEventListener("touchend", function (e) {
-    if (!tracking) return;
-    tracking = false;
+      for (var i = 0; i < COUNT; i++) {
+        var p = parts[i];
+        var x = (p.x + t * 0.0035 * p.sp) % 1;
+        if (x < 0) x += 1;
 
-    var t = e.changedTouches[0];
-    var dx = t.clientX - startX;
-    var dy = t.clientY - startY;
+        var ridge = profile(x, t);
+        var topY = h - ridge * h * 0.94;
+        var y = topY + p.d * (h - topY);
 
-    if (Math.abs(dx) > 55 && Math.abs(dx) > Math.abs(dy) * 1.2) {
-      goTo(current + (dx < 0 ? 1 : -1));
+        var shimmer = 0.62 + 0.38 * Math.sin(t * 2.2 + p.ph);
+        var rgb = colorFor(p.d, ridge);
+        var alpha = (0.28 + 0.55 * (1 - p.d)) * shimmer;
+
+        ctx.fillStyle = "rgba(" + rgb + "," + alpha.toFixed(3) + ")";
+        ctx.fillRect(x * w, y, p.sz, p.sz);
+      }
+
+      ctx.globalCompositeOperation = "source-over";
+    }
+
+    if (reduceMotion) {
+      draw(3);
+      canvas.onResize = function () { draw(3); };
       return;
     }
 
-    if (Math.abs(dy) > 70 && Math.abs(dy) > Math.abs(dx) * 1.2) {
-      var slide = slides[current];
-      if (slide.scrollHeight - slide.clientHeight > 4 && !reduceMotion) return;
-      goTo(current + (dy < 0 ? 1 : -1));
+    var start = null;
+
+    function loop(now) {
+      if (start === null) start = now;
+      draw((now - start) / 1000);
+      requestAnimationFrame(loop);
     }
-  }, { passive: true });
+
+    requestAnimationFrame(loop);
+  }
+
+  /* ---------- Particle tree ---------- */
+  function initTree() {
+    var canvas = document.getElementById("tree");
+    if (!canvas) return;
+
+    var c = setupCanvas(canvas);
+    var ctx = c.ctx;
+
+    // Small seeded random so the tree stays the same on resize
+    var seed = 20261219;
+    function rnd() {
+      seed = (seed * 1664525 + 1013904223) >>> 0;
+      return seed / 4294967296;
+    }
+
+    var branches = [];
+    var leaves = [];
+
+    function grow(x, y, ang, len, width, depth) {
+      var x2 = x + Math.cos(ang) * len;
+      var y2 = y + Math.sin(ang) * len;
+      branches.push({ x1: x, y1: y, x2: x2, y2: y2, w: width, d: depth });
+
+      if (depth >= 5 || len < 8) {
+        var n = 44 + Math.floor(rnd() * 26);
+        for (var i = 0; i < n; i++) {
+          var a = rnd() * Math.PI * 2;
+          var r = Math.pow(rnd(), 1.5) * (len * 1.5 + 26);
+          leaves.push({
+            x: x2 + Math.cos(a) * r * 1.15,
+            y: y2 + Math.sin(a) * r * 0.72,
+            w: 1 + Math.pow(rnd(), 3) * 2.2,
+            h: 1 + Math.pow(rnd(), 3) * 2.2,
+            tone: rnd(),
+            ph: rnd() * Math.PI * 2
+          });
+        }
+        return;
+      }
+
+      var kids = depth === 0 ? 3 : 2 + (rnd() < 0.35 ? 1 : 0);
+      for (var k = 0; k < kids; k++) {
+        var spread = (rnd() - 0.5) * 1.25;
+        // on the trunk keep the first split mostly upward
+        var child = ang + spread + (depth === 0 ? (k - 1) * 0.16 : 0);
+        grow(x2, y2, child, len * (0.66 + rnd() * 0.16), width * 0.66, depth + 1);
+      }
+    }
+
+    function build() {
+      branches = [];
+      leaves = [];
+      seed = 20261219;
+      var h = c.h();
+      var w = c.w();
+      grow(w * 0.5, h * 0.97, -Math.PI / 2, h * 0.25, 26, 0);
+    }
+
+    function leafColor(tone, highlight) {
+      if (highlight > 0.55) return "255,214,205";
+      if (tone > 0.72) return "255,138,122";
+      if (tone > 0.38) return "232,46,62";
+      return "158,14,44";
+    }
+
+    function draw(t) {
+      var w = c.w();
+      var h = c.h();
+      if (!w || !h) return;
+
+      ctx.clearRect(0, 0, w, h);
+      ctx.globalCompositeOperation = "lighter";
+
+      // Soft glow behind the canopy
+      var cx = w * 0.5;
+      var cy = h * 0.36;
+      var g = ctx.createRadialGradient(cx, cy, 0, cx, cy, Math.max(w, h) * 0.52);
+      g.addColorStop(0, "rgba(190,24,52,0.20)");
+      g.addColorStop(0.55, "rgba(140,12,40,0.08)");
+      g.addColorStop(1, "rgba(0,0,0,0)");
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, w, h);
+
+      // Branches as dotted lines of deep red particles
+      for (var b = 0; b < branches.length; b++) {
+        var br = branches[b];
+        var len = Math.hypot(br.x2 - br.x1, br.y2 - br.y1);
+        var steps = Math.max(2, Math.floor(len / 3));
+        for (var s = 0; s <= steps; s++) {
+          var u = s / steps;
+          ctx.fillStyle = "rgba(170,16,44," + (0.5 - br.d * 0.045).toFixed(3) + ")";
+          ctx.fillRect(
+            br.x1 + (br.x2 - br.x1) * u + (Math.random() - 0.5),
+            br.y1 + (br.y2 - br.y1) * u + (Math.random() - 0.5),
+            Math.max(1, br.w * (1 - u * 0.5)),
+            Math.max(1, br.w * (1 - u * 0.5))
+          );
+        }
+      }
+
+      // Ground glow under the tree
+      var gg = ctx.createRadialGradient(w * 0.5, h * 0.97, 0, w * 0.5, h * 0.97, w * 0.42);
+      gg.addColorStop(0, "rgba(220,32,52,0.35)");
+      gg.addColorStop(1, "rgba(0,0,0,0)");
+      ctx.fillStyle = gg;
+      ctx.fillRect(0, h * 0.72, w, h * 0.28);
+
+      for (var i = 0; i < leaves.length; i++) {
+        var p = leaves[i];
+        var tw = reduceMotion ? 1 : 0.55 + 0.45 * Math.sin(t * 1.4 + p.ph);
+        var hl = (Math.sin(p.ph * 3.1 + p.tone * 6.2) * 0.5 + 0.5) * 0.5 + p.tone * 0.5;
+        ctx.fillStyle = "rgba(" + leafColor(p.tone, hl) + "," + (0.24 + 0.5 * tw).toFixed(3) + ")";
+        ctx.fillRect(p.x, p.y, p.w, p.h);
+      }
+
+      ctx.globalCompositeOperation = "source-over";
+    }
+
+    build();
+    draw(0);
+    canvas.onResize = function () { build(); draw(0); };
+
+    if (reduceMotion) return;
+
+    var start = null;
+
+    function loop(now) {
+      if (start === null) start = now;
+      var t = (now - start) / 1000;
+      if (!canvas.isConnected) return;
+      var rect = canvas.getBoundingClientRect();
+      // Only draw while the tree is near the screen
+      if (rect.bottom > -80 && rect.top < window.innerHeight + 80) draw(t);
+      requestAnimationFrame(loop);
+    }
+
+    requestAnimationFrame(loop);
+  }
+
+  initWave();
+  initTree();
 })();
