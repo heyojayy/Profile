@@ -38,15 +38,46 @@
 
   /* ---------- Work cards: active card ---------- */
   var cards = Array.prototype.slice.call(document.querySelectorAll(".card"));
+  var activeIndex = 0;
+  cards.forEach(function (c, i) { if (c.classList.contains("is-active")) activeIndex = i; });
 
   function setActiveCard(card) {
     cards.forEach(function (c) { c.classList.toggle("is-active", c === card); });
   }
 
-  cards.forEach(function (card) {
-    card.addEventListener("pointerenter", function () { setActiveCard(card); });
-    card.addEventListener("focusin", function () { setActiveCard(card); });
+  cards.forEach(function (card, i) {
+    card.addEventListener("pointerenter", function () { activeIndex = i; setActiveCard(card); });
+    card.addEventListener("focusin", function () { activeIndex = i; setActiveCard(card); });
   });
+
+  // Let the highlight walk through the cards while the work section is on screen.
+  // It pauses when the pointer or keyboard focus is on the cards.
+  var cardsWrap = document.querySelector(".cards");
+  var workSection = document.getElementById("work");
+
+  if (cards.length > 1 && cardsWrap && !reduceMotion) {
+    var cardsPaused = false;
+    var workVisible = false;
+
+    cardsWrap.addEventListener("pointerenter", function () { cardsPaused = true; });
+    cardsWrap.addEventListener("pointerleave", function () { cardsPaused = false; });
+    cardsWrap.addEventListener("focusin", function () { cardsPaused = true; });
+    cardsWrap.addEventListener("focusout", function () { cardsPaused = false; });
+
+    if (workSection && "IntersectionObserver" in window) {
+      new IntersectionObserver(function (entries) {
+        workVisible = entries[0].isIntersecting;
+      }, { threshold: 0.25 }).observe(workSection);
+    } else {
+      workVisible = true;
+    }
+
+    setInterval(function () {
+      if (cardsPaused || !workVisible || document.hidden) return;
+      activeIndex = (activeIndex + 1) % cards.length;
+      setActiveCard(cards[activeIndex]);
+    }, 3200);
+  }
 
   /* ---------- Canvas helper ---------- */
   function setupCanvas(canvas) {

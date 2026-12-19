@@ -502,14 +502,27 @@ a.card__link:hover { color: var(--accent); }
 /* ---------- Reveal on scroll ---------- */
 .reveal {
   opacity: 0;
-  transform: translateY(20px);
+  transform: translate3d(0, 24px, 0);
   transition: opacity 0.7s ease, transform 0.85s var(--ease);
 }
+
+/* Slide in from the side: left to right, or right to left */
+.reveal.reveal--left { transform: translate3d(-80px, 0, 0); }
+.reveal.reveal--right { transform: translate3d(80px, 0, 0); }
 
 .reveal.in {
   opacity: 1;
   transform: none;
 }
+
+/* Cards keep their lift after they slide in */
+.card.reveal {
+  transition: opacity 0.7s ease, transform 0.85s var(--ease), border-color 0.3s ease, background-color 0.3s ease;
+}
+
+.card.reveal.in:hover,
+.card.reveal.in:focus-within,
+.card.reveal.in.is-active { transform: translateY(-6px); }
 
 .cards .reveal:nth-child(2),
 .hobbies .reveal:nth-child(2) { transition-delay: 80ms; }
@@ -547,6 +560,9 @@ a.card__link:hover { color: var(--accent); }
 
   .cards { grid-template-columns: 1fr; gap: 26px; }
   .card { min-height: 0; }
+
+  .reveal.reveal--left { transform: translate3d(-44px, 0, 0); }
+  .reveal.reveal--right { transform: translate3d(44px, 0, 0); }
 
   .captions { grid-template-columns: 1fr; gap: 14px; }
 
