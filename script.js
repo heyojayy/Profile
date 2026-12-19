@@ -176,7 +176,7 @@
     requestAnimationFrame(loop);
   }
 
-  /* ---------- Particle tree ---------- */
+  /* ---------- Red petal tree ---------- */
   function initTree() {
     var canvas = document.getElementById("tree");
     if (!canvas) return;
@@ -184,7 +184,7 @@
     var c = setupCanvas(canvas);
     var ctx = c.ctx;
 
-    // Small seeded random so the tree stays the same on resize
+    // Seeded random so the tree keeps its shape on resize
     var seed = 20261219;
     function rnd() {
       seed = (seed * 1664525 + 1013904223) >>> 0;
@@ -193,22 +193,39 @@
 
     var branches = [];
     var leaves = [];
+    var fallers = [];
+    var layer = document.createElement("canvas");
+    var lctx = layer.getContext("2d");
+    var size = { w: 0, h: 0, dpr: 1 };
+
+    var TONES = [
+      "132,8,34",
+      "176,12,40",
+      "214,20,52",
+      "240,46,74",
+      "255,96,120",
+      "255,158,170",
+      "255,214,220"
+    ];
 
     function grow(x, y, ang, len, width, depth) {
       var x2 = x + Math.cos(ang) * len;
       var y2 = y + Math.sin(ang) * len;
       branches.push({ x1: x, y1: y, x2: x2, y2: y2, w: width, d: depth });
 
-      if (depth >= 5 || len < 8) {
-        var n = 44 + Math.floor(rnd() * 26);
-        for (var i = 0; i < n; i++) {
+      if (depth >= 6 || len < 7) {
+        // Petal cluster at the tip of the branch
+        var count = 34 + Math.floor(rnd() * 26);
+        var spread = len * 1.7 + Math.min(size.w, size.h) * 0.055;
+        for (var i = 0; i < count; i++) {
           var a = rnd() * Math.PI * 2;
-          var r = Math.pow(rnd(), 1.5) * (len * 1.5 + 26);
+          var r = Math.pow(rnd(), 1.4) * spread;
           leaves.push({
             x: x2 + Math.cos(a) * r * 1.15,
-            y: y2 + Math.sin(a) * r * 0.72,
-            w: 1 + Math.pow(rnd(), 3) * 2.2,
-            h: 1 + Math.pow(rnd(), 3) * 2.2,
+            y: y2 + Math.sin(a) * r * 0.78,
+            rx: 2.2 + Math.pow(rnd(), 2) * 5.5,
+            ry: 1.2 + Math.pow(rnd(), 2) * 2.8,
+            rot: rnd() * Math.PI,
             tone: rnd(),
             ph: rnd() * Math.PI * 2
           });
@@ -216,103 +233,217 @@
         return;
       }
 
-      var kids = depth === 0 ? 3 : 2 + (rnd() < 0.35 ? 1 : 0);
+      var kids = depth === 0 ? 3 : 2 + (rnd() < 0.4 ? 1 : 0);
       for (var k = 0; k < kids; k++) {
-        var spread = (rnd() - 0.5) * 1.25;
-        // on the trunk keep the first split mostly upward
-        var child = ang + spread + (depth === 0 ? (k - 1) * 0.16 : 0);
-        grow(x2, y2, child, len * (0.66 + rnd() * 0.16), width * 0.66, depth + 1);
+        var spreadAng = (rnd() - 0.5) * 1.15;
+        var child = ang + spreadAng + (depth === 0 ? (k - 1) * 0.2 : 0);
+        grow(x2, y2, child, len * (0.7 + rnd() * 0.14), width * 0.68, depth + 1);
       }
+    }
+
+    function petalColor(tone, bright) {
+      var v = Math.min(0.999, tone * 0.72 + bright * 0.55);
+      return TONES[Math.floor(v * TONES.length)];
+    }
+
+    function spawnFaller(anywhere) {
+      var w = size.w;
+      var h = size.h;
+      var top = h * 0.1;
+      var bottom = h * 0.72;
+      return {
+        x: w * (0.18 + rnd() * 0.64),
+        y: anywhere ? top + rnd() * (bottom - top) : top + rnd() * h * 0.08,
+        vy: 8 + rnd() * 16,
+        sway: 10 + rnd() * 22,
+        freq: 0.5 + rnd() * 1.1,
+        ph: rnd() * Math.PI * 2,
+        rot: rnd() * Math.PI * 2,
+        vr: (rnd() - 0.5) * 2.2,
+        rx: 2.4 + rnd() * 3.6,
+        ry: 1.2 + rnd() * 1.9,
+        tone: rnd(),
+        alpha: 0.45 + rnd() * 0.5
+      };
     }
 
     function build() {
       branches = [];
       leaves = [];
       seed = 20261219;
-      var h = c.h();
-      var w = c.w();
-      grow(w * 0.5, h * 0.97, -Math.PI / 2, h * 0.25, 26, 0);
-    }
-
-    function leafColor(tone, highlight) {
-      if (highlight > 0.55) return "255,214,205";
-      if (tone > 0.72) return "255,138,122";
-      if (tone > 0.38) return "232,46,62";
-      return "158,14,44";
-    }
-
-    function draw(t) {
       var w = c.w();
       var h = c.h();
+      if (!w || !h) return;
+      size.w = w;
+      size.h = h;
+      size.dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+      grow(w * 0.5, h * 0.97, -Math.PI / 2, h * 0.2, Math.max(10, w * 0.028), 0);
+
+      // Static layer: glow, trunk, branches, canopy petals
+      layer.width = canvas.width;
+      layer.height = canvas.height;
+      lctx.setTransform(size.dpr, 0, 0, size.dpr, 0, 0);
+      lctx.clearRect(0, 0, w, h);
+      lctx.globalCompositeOperation = "lighter";
+
+      var cx = w * 0.5;
+      var cy = h * 0.34;
+      var g = lctx.createRadialGradient(cx, cy, 0, cx, cy, Math.max(w, h) * 0.55);
+      g.addColorStop(0, "rgba(190,20,52,0.26)");
+      g.addColorStop(0.55, "rgba(130,10,38,0.10)");
+      g.addColorStop(1, "rgba(0,0,0,0)");
+      lctx.fillStyle = g;
+      lctx.fillRect(0, 0, w, h);
+
+      // Trunk and branches: layered red strokes with a soft glow
+      lctx.lineCap = "round";
+      for (var b = 0; b < branches.length; b++) {
+        var br = branches[b];
+        var lw = Math.max(1, br.w * (1 - br.d * 0.08));
+        var mx = (br.x1 + br.x2) / 2;
+        var my = (br.y1 + br.y2) / 2;
+        lctx.beginPath();
+        lctx.moveTo(br.x1, br.y1);
+        lctx.quadraticCurveTo(mx + (br.x2 - br.x1) * 0.08, my, br.x2, br.y2);
+        lctx.strokeStyle = br.d < 2 ? "rgba(206,32,58,0.9)" : "rgba(170,16,44,0.75)";
+        lctx.lineWidth = lw * 0.62;
+        lctx.stroke();
+        lctx.strokeStyle = "rgba(255,120,120,0.35)";
+        lctx.lineWidth = Math.max(0.8, lw * 0.2);
+        lctx.stroke();
+      }
+
+      // Ground glow
+      var gg = lctx.createRadialGradient(w * 0.5, h * 0.97, 0, w * 0.5, h * 0.97, w * 0.44);
+      gg.addColorStop(0, "rgba(236,40,62,0.42)");
+      gg.addColorStop(0.5, "rgba(150,14,42,0.16)");
+      gg.addColorStop(1, "rgba(0,0,0,0)");
+      lctx.fillStyle = gg;
+      lctx.fillRect(0, h * 0.68, w, h * 0.32);
+
+      // Ground petals
+      for (var gp = 0; gp < 70; gp++) {
+        var gx = w * (0.14 + rnd() * 0.72);
+        var gy = h * (0.935 + rnd() * 0.055);
+        var ga = Math.max(0, 1 - Math.abs(gx - w * 0.5) / (w * 0.45));
+        lctx.save();
+        lctx.translate(gx, gy);
+        lctx.rotate(rnd() * Math.PI);
+        lctx.fillStyle = "rgba(" + TONES[rnd() < 0.5 ? 2 : 3] + "," + (0.18 + ga * 0.45).toFixed(3) + ")";
+        lctx.beginPath();
+        lctx.ellipse(0, 0, 2.5 + rnd() * 3.5, 1.2 + rnd() * 1.4, 0, 0, Math.PI * 2);
+        lctx.fill();
+        lctx.restore();
+      }
+
+      // Canopy petals
+      for (var i = 0; i < leaves.length; i++) {
+        var p = leaves[i];
+        var bright = 1 - Math.min(1, Math.hypot(p.x - cx, p.y - cy) / (Math.max(w, h) * 0.52));
+        var rgb = petalColor(p.tone, bright * bright);
+        var alpha = 0.3 + 0.55 * Math.min(1, bright * 1.25) * (0.55 + 0.45 * p.tone);
+
+        lctx.save();
+        lctx.translate(p.x, p.y);
+        lctx.rotate(p.rot);
+        lctx.fillStyle = "rgba(" + rgb + "," + alpha.toFixed(3) + ")";
+        lctx.beginPath();
+        lctx.ellipse(0, 0, p.rx, p.ry, 0, 0, Math.PI * 2);
+        lctx.fill();
+        lctx.restore();
+      }
+
+      lctx.globalCompositeOperation = "source-over";
+
+      // Falling and drifting petals
+      var want = Math.round(Math.min(130, Math.max(60, w / 7)));
+      fallers = [];
+      for (var f = 0; f < want; f++) fallers.push(spawnFaller(true));
+    }
+
+    function drawStem(t) {
+      var w = size.w;
+      var h = size.h;
       if (!w || !h) return;
 
       ctx.clearRect(0, 0, w, h);
       ctx.globalCompositeOperation = "lighter";
 
-      // Soft glow behind the canopy
-      var cx = w * 0.5;
-      var cy = h * 0.36;
-      var g = ctx.createRadialGradient(cx, cy, 0, cx, cy, Math.max(w, h) * 0.52);
-      g.addColorStop(0, "rgba(190,24,52,0.20)");
-      g.addColorStop(0.55, "rgba(140,12,40,0.08)");
-      g.addColorStop(1, "rgba(0,0,0,0)");
-      ctx.fillStyle = g;
-      ctx.fillRect(0, 0, w, h);
+      ctx.drawImage(layer, 0, 0, w, h);
 
-      // Branches as dotted lines of deep red particles
-      for (var b = 0; b < branches.length; b++) {
-        var br = branches[b];
-        var len = Math.hypot(br.x2 - br.x1, br.y2 - br.y1);
-        var steps = Math.max(2, Math.floor(len / 3));
-        for (var s = 0; s <= steps; s++) {
-          var u = s / steps;
-          ctx.fillStyle = "rgba(170,16,44," + (0.5 - br.d * 0.045).toFixed(3) + ")";
-          ctx.fillRect(
-            br.x1 + (br.x2 - br.x1) * u + (Math.random() - 0.5),
-            br.y1 + (br.y2 - br.y1) * u + (Math.random() - 0.5),
-            Math.max(1, br.w * (1 - u * 0.5)),
-            Math.max(1, br.w * (1 - u * 0.5))
-          );
-        }
-      }
-
-      // Ground glow under the tree
-      var gg = ctx.createRadialGradient(w * 0.5, h * 0.97, 0, w * 0.5, h * 0.97, w * 0.42);
-      gg.addColorStop(0, "rgba(220,32,52,0.35)");
-      gg.addColorStop(1, "rgba(0,0,0,0)");
-      ctx.fillStyle = gg;
-      ctx.fillRect(0, h * 0.72, w, h * 0.28);
-
-      for (var i = 0; i < leaves.length; i++) {
+      // Soft twinkle over the canopy
+      for (var i = 0; i < leaves.length; i += 5) {
         var p = leaves[i];
-        var tw = reduceMotion ? 1 : 0.55 + 0.45 * Math.sin(t * 1.4 + p.ph);
-        var hl = (Math.sin(p.ph * 3.1 + p.tone * 6.2) * 0.5 + 0.5) * 0.5 + p.tone * 0.5;
-        ctx.fillStyle = "rgba(" + leafColor(p.tone, hl) + "," + (0.24 + 0.5 * tw).toFixed(3) + ")";
-        ctx.fillRect(p.x, p.y, p.w, p.h);
+        var piece = Math.sin(t * 1.6 + p.ph);
+        if (piece < 0.72) continue;
+        var a = (piece - 0.72) / 0.28;
+        ctx.fillStyle = "rgba(255,222,226," + (a * 0.55).toFixed(3) + ")";
+        ctx.beginPath();
+        ctx.ellipse(p.x, p.y, p.rx * 0.8, p.ry * 0.8, p.rot, 0, Math.PI * 2);
+        ctx.fill();
       }
 
       ctx.globalCompositeOperation = "source-over";
     }
 
-    build();
-    draw(0);
-    canvas.onResize = function () { build(); draw(0); };
+    function stepFallers(t, dt) {
+      var w = size.w;
+      var h = size.h;
+      for (var i = 0; i < fallers.length; i++) {
+        var p = fallers[i];
+        p.y += p.vy * dt;
+        p.rot += p.vr * dt;
+        p.ph += dt * 0.9;
 
-    if (reduceMotion) return;
+        var px = p.x + Math.sin(p.ph * p.freq) * p.sway * 0.05;
+        if (p.y > h * 0.955) {
+          fallers[i] = spawnFaller(false);
+          continue;
+        }
 
-    var start = null;
-
-    function loop(now) {
-      if (start === null) start = now;
-      var t = (now - start) / 1000;
-      if (!canvas.isConnected) return;
-      var rect = canvas.getBoundingClientRect();
-      // Only draw while the tree is near the screen
-      if (rect.bottom > -80 && rect.top < window.innerHeight + 80) draw(t);
-      requestAnimationFrame(loop);
+        ctx.save();
+        ctx.translate(px, p.y);
+        ctx.rotate(p.rot);
+        ctx.fillStyle = "rgba(" + TONES[3 + Math.floor(p.tone * 3)] + "," + p.alpha.toFixed(3) + ")";
+        ctx.beginPath();
+        ctx.ellipse(0, 0, p.rx, p.ry, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
     }
 
-    requestAnimationFrame(loop);
+    build();
+
+    if (reduceMotion) {
+      drawStem(0);
+      canvas.onResize = function () { build(); drawStem(0); };
+      return;
+    }
+
+    var start = null;
+    var last = 0;
+
+    function frame(now) {
+      if (start === null) { start = now; last = now; }
+      var t = (now - start) / 1000;
+      var dt = Math.min(0.05, (now - last) / 1000);
+      last = now;
+      if (!canvas.isConnected) return;
+
+      var rect = canvas.getBoundingClientRect();
+      if (rect.bottom > -80 && rect.top < window.innerHeight + 80) {
+        drawStem(t);
+        ctx.globalCompositeOperation = "lighter";
+        stepFallers(t, dt);
+        ctx.globalCompositeOperation = "source-over";
+      }
+      requestAnimationFrame(frame);
+    }
+
+    drawStem(0);
+    canvas.onResize = function () { build(); drawStem(0); };
+    requestAnimationFrame(frame);
   }
 
   initWave();
