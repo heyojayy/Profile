@@ -156,13 +156,13 @@
     }
 
     function colorFor(d, ridge) {
-      // crest: pale pink → yellow → orange → deep red
+      // crest: ice → pale blue → blue → deep blue
       var v = d * (0.55 + ridge * 0.6);
-      if (v < 0.045) return "255,196,186";
-      if (v < 0.15) return "255,209,63";
-      if (v < 0.34) return "255,128,28";
-      if (v < 0.7) return "236,58,52";
-      return "196,22,58";
+      if (v < 0.045) return "230,246,255";
+      if (v < 0.15) return "198,232,252";
+      if (v < 0.34) return "156,214,246";
+      if (v < 0.7) return "110,190,238";
+      return "72,158,220";
     }
 
     function draw(t) {
