@@ -210,7 +210,7 @@
     requestAnimationFrame(loop);
   }
 
-  /* ---------- ASCII blossom tree ---------- */
+  /* ---------- Glowing blossom tree ---------- */
   function initTree() {
     var canvas = document.getElementById("tree");
     if (!canvas) return;
@@ -224,100 +224,183 @@
       seed = (seed * 1664525 + 1013904223) >>> 0;
       return seed / 4294967296;
     }
+    function rr(a, b) { return a + rnd() * (b - a); }
 
+    var branches = [];
+    var blossoms = [];
+    var sparkles = [];
+    var fallers = [];
     var layer = document.createElement("canvas");
     var lctx = layer.getContext("2d");
     var size = { w: 0, h: 0, dpr: 1 };
-    var cols = 0;
-    var rows = 0;
-    var cellW = 0;
-    var cellH = 0;
-    var fontSize = 0;
-    var grid = [];
-    var sparkles = [];
-    var fallers = [];
 
-    // Light-blue ink, from dim trunk to bright blossoms
-    var INK = [
-      "rgba(120,176,224,0.8)",
-      "rgba(164,212,255,0.92)",
-      "rgba(198,232,255,0.9)",
-      "rgba(236,248,255,0.98)"
+    // Neon blossom palette: hot pink, soft pink, warm orange, violet
+    var TONES = [
+      "255,61,154",
+      "255,106,180",
+      "255,166,208",
+      "255,147,80",
+      "255,214,230",
+      "214,140,255"
     ];
-    var FONT = function () { return fontSize + "px 'Courier New', Courier, monospace"; };
 
-    function put(col, row, ch, tone) {
-      col = Math.round(col);
-      row = Math.round(row);
-      if (col < 0 || col >= cols || row < 0 || row >= rows) return;
-      var old = grid[row][col];
-      if (old && old.tone > tone) return;
-      grid[row][col] = { ch: ch, tone: tone };
+    function makeBloomSprite(rgb, variant) {
+      var s = 56;
+      var sc = document.createElement("canvas");
+      sc.width = s;
+      sc.height = s;
+      var x = sc.getContext("2d");
+      x.translate(s / 2, s / 2);
+
+      // Soft halo
+      var halo = x.createRadialGradient(0, 0, 0, 0, 0, 26);
+      halo.addColorStop(0, "rgba(" + rgb + ",0.65)");
+      halo.addColorStop(0.45, "rgba(" + rgb + ",0.22)");
+      halo.addColorStop(1, "rgba(" + rgb + ",0)");
+      x.fillStyle = halo;
+      x.beginPath();
+      x.arc(0, 0, 26, 0, Math.PI * 2);
+      x.fill();
+
+      // Five rounded, glowing petals
+      for (var i = 0; i < 5; i++) {
+        x.save();
+        x.rotate(i * (Math.PI * 2 / 5) + variant * 0.16);
+        var g = x.createLinearGradient(0, -3, 0, -18);
+        g.addColorStop(0, "rgba(" + rgb + ",0.95)");
+        g.addColorStop(1, "rgba(255,236,246,0.85)");
+        x.fillStyle = g;
+        x.beginPath();
+        x.ellipse(0, -9, 4.6, 8.2, 0, 0, Math.PI * 2);
+        x.fill();
+        x.restore();
+      }
+
+      var core = x.createRadialGradient(0, 0, 0, 0, 0, 5);
+      core.addColorStop(0, "rgba(255,255,246,0.98)");
+      core.addColorStop(0.5, "rgba(255,224,180,0.9)");
+      core.addColorStop(1, "rgba(" + rgb + ",0)");
+      x.fillStyle = core;
+      x.beginPath();
+      x.arc(0, 0, 5, 0, Math.PI * 2);
+      x.fill();
+      return sc;
     }
 
-    function drawLine(c0, r0, c1, r1, tone, thick) {
-      var dx = c1 - c0;
-      var dy = r1 - r0;
-      var steps = Math.max(Math.abs(dx), Math.abs(dy)) * 2;
-      var ch;
-      if (Math.abs(dy) >= Math.abs(dx) * 1.6) ch = "|";
-      else if (dx * dy < 0) ch = "/";
-      else ch = "\\";
+    function makePetalSprite(rgb) {
+      var s = 32;
+      var sc = document.createElement("canvas");
+      sc.width = s;
+      sc.height = s;
+      var x = sc.getContext("2d");
+      x.translate(s / 2, s / 2);
+      var halo = x.createRadialGradient(0, 0, 0, 0, 0, 14);
+      halo.addColorStop(0, "rgba(" + rgb + ",0.5)");
+      halo.addColorStop(1, "rgba(" + rgb + ",0)");
+      x.fillStyle = halo;
+      x.beginPath();
+      x.arc(0, 0, 14, 0, Math.PI * 2);
+      x.fill();
+      var g = x.createLinearGradient(0, -8, 0, 8);
+      g.addColorStop(0, "rgba(255,236,244,0.95)");
+      g.addColorStop(1, "rgba(" + rgb + ",0.95)");
+      x.fillStyle = g;
+      x.beginPath();
+      x.moveTo(0, -8);
+      x.bezierCurveTo(7, -5, 7, 4, 0, 9);
+      x.bezierCurveTo(-7, 4, -7, -5, 0, -8);
+      x.fill();
+      return sc;
+    }
 
-      for (var i = 0; i <= steps; i++) {
-        var t = i / steps;
-        var cc = c0 + dx * t;
-        var rr2 = r0 + dy * t;
-        put(cc, rr2, ch, tone);
-        if (thick) {
-          put(cc + 1, rr2, ch, tone);
-          put(cc - 1, rr2, ch, tone);
+    var bloomSprites = [];
+    for (var pi = 0; pi < TONES.length; pi++) {
+      bloomSprites.push([
+        makeBloomSprite(TONES[pi], 0),
+        makeBloomSprite(TONES[pi], 1),
+        makeBloomSprite(TONES[pi], 2)
+      ]);
+    }
+    var petalSprites = TONES.slice(0, 5).map(function (rgb) { return makePetalSprite(rgb); });
+
+    function cluster(x, y, len) {
+      var w = size.w;
+      var h = size.h;
+      var spread = 10 + len * 0.8 + Math.min(w, h) * 0.02;
+      var count = 16 + Math.floor(rnd() * 16);
+      for (var i = 0; i < count; i++) {
+        var a = rnd() * Math.PI * 2;
+        var r = Math.pow(rnd(), 0.72) * spread;
+        var px = x + Math.cos(a) * r;
+        var py = y + Math.sin(a) * r * 0.82;
+        blossoms.push({
+          x: px,
+          y: py,
+          size: 5 + rnd() * 7,
+          rot: rnd() * Math.PI * 2,
+          tone: rnd(),
+          z: rnd(),
+          ph: rnd() * Math.PI * 2,
+          variant: Math.floor(rnd() * 3)
+        });
+        if (rnd() < 0.07 && sparkles.length < 300) {
+          sparkles.push({ x: px, y: py, ph: rnd() * Math.PI * 2 });
         }
       }
     }
 
-    // A soft-edged clump of blossom characters
-    function blob(col, row, rx, ry, density) {
-      var minR = Math.max(0, Math.floor(row - ry));
-      var maxR = Math.min(rows - 1, Math.ceil(row + ry));
-      var minC = Math.max(0, Math.floor(col - rx));
-      var maxC = Math.min(cols - 1, Math.ceil(col + rx));
+    function grow(x, y, ang, len, width, depth) {
+      var x2 = x + Math.cos(ang) * len;
+      var y2 = y + Math.sin(ang) * len;
+      var cx = (x + x2) / 2 + (rnd() - 0.5) * len * 0.14;
+      branches.push({
+        x1: x, y1: y, cx: cx, cy: (y + y2) / 2,
+        x2: x2, y2: y2, w: width, d: depth
+      });
 
-      for (var r = minR; r <= maxR; r++) {
-        for (var q = minC; q <= maxC; q++) {
-          var nx = (q - col) / rx;
-          var ny = (r - row) / ry;
-          var d = nx * nx + ny * ny;
-          if (d > 1) continue;
-          if (rnd() > density - d * 0.3) continue;
+      if (depth >= 6 || len < 7) {
+        cluster(x2, y2, Math.max(len, 8));
+        return;
+      }
 
-          var pick = rnd();
-          var ch = pick < 0.12 ? "@" : (pick < 0.4 ? "*" : (pick < 0.68 ? "o" : (pick < 0.86 ? "." : "+")));
-          var tone = rnd() < 0.48 - d * 0.22 ? 3 : 2;
-          put(q, r, ch, tone);
-          if (tone === 3 && sparkles.length < 400) {
-            sparkles.push({ c: q, r: r, ph: rnd() * Math.PI * 2 });
-          }
-        }
+      var kids = depth < 2 ? 3 : (rnd() < 0.35 ? 3 : 2);
+      for (var k = 0; k < kids; k++) {
+        if (rnd() < 0.05) continue;
+        var child = ang + (rnd() - 0.5) * (depth < 2 ? 1 : 0.75);
+        if (depth === 0) child += (k - 1) * 0.22;
+        child += (-Math.PI / 2 - child) * (depth > 2 ? 0.14 : 0.05);
+        while (child < -Math.PI) child += Math.PI * 2;
+        while (child > Math.PI) child -= Math.PI * 2;
+        if (child > -0.2) child = -0.2 - (child + 0.2) * 0.5;
+        if (child < -Math.PI + 0.2) child = -Math.PI + 0.2 + (-Math.PI + 0.2 - child) * 0.5;
+        grow(x2, y2, child, len * rr(0.7, 0.85), width * rr(0.62, 0.74), depth + 1);
       }
     }
 
     function spawnFaller(anywhere) {
+      var w = size.w;
+      var h = size.h;
       return {
-        c: cols * (0.16 + rnd() * 0.68),
-        r: anywhere ? rnd() * rows * 0.82 : rnd() * 2,
-        vy: 1.1 + rnd() * 2.6,
-        sway: 0.3 + rnd() * 1.1,
-        freq: 0.6 + rnd() * 1.3,
+        x: w * (0.16 + rnd() * 0.68),
+        y: anywhere ? h * (0.05 + rnd() * 0.7) : h * (0.05 + rnd() * 0.1),
+        vy: 7 + rnd() * 16,
+        sway: 10 + rnd() * 24,
+        freq: 0.5 + rnd() * 1.2,
         ph: rnd() * Math.PI * 2,
-        ch: rnd() < 0.55 ? "*" : (rnd() < 0.6 ? "o" : "."),
-        tone: rnd() < 0.3 ? 3 : 2,
-        alpha: 0.35 + rnd() * 0.55
+        rot: rnd() * Math.PI * 2,
+        vr: (rnd() - 0.5) * 2.2,
+        sz: 3 + rnd() * 3.5,
+        tone: Math.floor(rnd() * petalSprites.length),
+        alpha: 0.4 + rnd() * 0.5
       };
     }
 
     function build() {
+      branches = [];
+      blossoms = [];
+      sparkles = [];
       seed = 20261219;
+
       var w = c.w();
       var h = c.h();
       if (!w || !h) return;
@@ -325,84 +408,122 @@
       size.h = h;
       size.dpr = Math.min(window.devicePixelRatio || 1, 2);
 
-      fontSize = Math.max(10, Math.min(20, w / 44));
-      cellW = fontSize * 0.6;
-      cellH = fontSize * 1.12;
-      cols = Math.max(24, Math.floor(w / cellW));
-      rows = Math.max(18, Math.floor(h / cellH));
-
-      grid = [];
-      for (var r = 0; r < rows; r++) {
-        var row = [];
-        for (var q = 0; q < cols; q++) row.push(null);
-        grid.push(row);
-      }
-      sparkles = [];
-
-      var mid = cols / 2;
-      var base = rows - 2;
-      var fork = Math.round(rows * 0.58);
-      var crownR = Math.round(rows * 0.29);
-      var crownRx = cols * 0.3;
-      var crownRy = rows * 0.24;
-
-      // Ground rule, with dots fading away from the roots
-      for (var gx = 0; gx < cols; gx++) {
-        var near = Math.abs(gx - mid) < cols * 0.26;
-        put(gx, rows - 1, near ? "_" : ".", 0);
-      }
-
-      // Roots, trunk, then the main limbs reaching into the crown
-      drawLine(mid, base - 1, mid - 4, rows - 1, 0, false);
-      drawLine(mid, base - 1, mid + 4, rows - 1, 0, false);
-      drawLine(mid, base, mid, fork, 0, true);
-      drawLine(mid, fork, mid - cols * 0.11, crownR + 2, 0, false);
-      drawLine(mid, fork, mid + cols * 0.11, crownR + 2, 0, false);
-      drawLine(mid, fork, mid, crownR - 2, 0, false);
-      drawLine(mid, fork + 2, mid - cols * 0.16, crownR + 6, 1, false);
-      drawLine(mid, fork + 3, mid + cols * 0.16, crownR + 6, 1, false);
-
-      // Overlapping clumps make a rounded, textured canopy
-      blob(mid, crownR, crownRx, crownRy, 0.98);
-      blob(mid - crownRx * 0.55, crownR + crownRy * 0.3, crownRx * 0.5, crownRy * 0.62, 0.95);
-      blob(mid + crownRx * 0.55, crownR + crownRy * 0.28, crownRx * 0.5, crownRy * 0.62, 0.95);
-      blob(mid, crownR - crownRy * 0.42, crownRx * 0.62, crownRy * 0.55, 0.95);
-
-      // A few blossoms scattered on the ground
-      for (var f = 0; f < Math.round(cols * 0.55); f++) {
-        var fx = Math.round(cols * (0.16 + rnd() * 0.68));
-        put(fx, rows - 1 - Math.floor(rnd() * 2), rnd() < 0.5 ? "." : "*", rnd() < 0.3 ? 3 : 2);
-      }
+      var trunk = Math.max(18, w * 0.045);
+      grow(w * 0.5, h * 0.94, -Math.PI / 2, h * 0.2, trunk, 0);
 
       layer.width = canvas.width;
       layer.height = canvas.height;
       lctx.setTransform(size.dpr, 0, 0, size.dpr, 0, 0);
       lctx.clearRect(0, 0, w, h);
+      lctx.lineCap = "round";
+      lctx.lineJoin = "round";
 
-      // Faint cool halo behind the text
+      // Coloured atmosphere behind the crown
       lctx.globalCompositeOperation = "lighter";
-      var g = lctx.createRadialGradient(w * 0.5, h * 0.36, 0, w * 0.5, h * 0.36, Math.max(w, h) * 0.5);
-      g.addColorStop(0, "rgba(92,158,226,0.09)");
-      g.addColorStop(0.6, "rgba(60,116,186,0.035)");
+      var cx = w * 0.5;
+      var cy = h * 0.33;
+      var g = lctx.createRadialGradient(cx, cy, 0, cx, cy, Math.max(w, h) * 0.55);
+      g.addColorStop(0, "rgba(255,61,154,0.2)");
+      g.addColorStop(0.45, "rgba(190,40,130,0.09)");
       g.addColorStop(1, "rgba(0,0,0,0)");
       lctx.fillStyle = g;
       lctx.fillRect(0, 0, w, h);
       lctx.globalCompositeOperation = "source-over";
 
-      lctx.font = FONT();
-      lctx.textBaseline = "top";
-      for (var ry = 0; ry < rows; ry++) {
-        for (var rx = 0; rx < cols; rx++) {
-          var cell = grid[ry][rx];
-          if (!cell) continue;
-          lctx.fillStyle = INK[cell.tone];
-          lctx.fillText(cell.ch, rx * cellW, ry * cellH);
+      // Flared base
+      lctx.fillStyle = "rgba(46,10,26,0.96)";
+      lctx.beginPath();
+      lctx.moveTo(w * 0.5 - trunk * 0.9, h * 0.995);
+      lctx.quadraticCurveTo(w * 0.5 - trunk * 0.68, h * 0.95, w * 0.5 - trunk * 0.46, h * 0.9);
+      lctx.lineTo(w * 0.5 + trunk * 0.46, h * 0.9);
+      lctx.quadraticCurveTo(w * 0.5 + trunk * 0.68, h * 0.95, w * 0.5 + trunk * 0.9, h * 0.995);
+      lctx.closePath();
+      lctx.fill();
+
+      // Smooth, chunky branches with a warm core and a neon edge
+      var ordered = branches.slice().sort(function (a, b) { return a.d - b.d; });
+      for (var b = 0; b < ordered.length; b++) {
+        var br = ordered[b];
+        var lw = Math.max(1.6, br.w * (1 - br.d * 0.07));
+        lctx.beginPath();
+        lctx.moveTo(br.x1, br.y1);
+        lctx.quadraticCurveTo(br.cx, br.cy, br.x2, br.y2);
+
+        lctx.strokeStyle = "rgba(46,10,26,0.96)";
+        lctx.lineWidth = lw;
+        lctx.stroke();
+
+        lctx.strokeStyle = br.d < 2 ? "rgba(214,52,116,0.82)" : "rgba(168,36,92,0.72)";
+        lctx.lineWidth = lw * 0.52;
+        lctx.stroke();
+
+        if (br.d < 3) {
+          lctx.globalCompositeOperation = "lighter";
+          lctx.strokeStyle = "rgba(255,134,196,0.22)";
+          lctx.lineWidth = Math.max(1, lw * 0.22);
+          lctx.stroke();
+          lctx.globalCompositeOperation = "source-over";
         }
       }
 
-      var want = Math.round(Math.min(26, Math.max(12, cols / 5)));
+      // Pool of light at the roots
+      lctx.globalCompositeOperation = "lighter";
+      var gg = lctx.createRadialGradient(w * 0.5, h * 0.96, 0, w * 0.5, h * 0.96, w * 0.4);
+      gg.addColorStop(0, "rgba(255,110,80,0.3)");
+      gg.addColorStop(0.5, "rgba(190,30,100,0.12)");
+      gg.addColorStop(1, "rgba(0,0,0,0)");
+      lctx.fillStyle = gg;
+      lctx.fillRect(0, h * 0.68, w, h * 0.32);
+
+      // A few larger, hazy blooms
+      for (var q = 0; q < blossoms.length; q += 9) {
+        var hb = blossoms[q];
+        var hbSprite = bloomSprites[Math.min(TONES.length - 1, Math.floor(hb.tone * TONES.length))][hb.variant];
+        var hs = hb.size * 2.1 / 17;
+        lctx.save();
+        lctx.translate(hb.x, hb.y);
+        lctx.scale(hs, hs);
+        lctx.globalAlpha = 0.07;
+        lctx.drawImage(hbSprite, -28, -28);
+        lctx.restore();
+      }
+
+      // Fallen petals
+      for (var gp = 0; gp < 75; gp++) {
+        var gx = w * (0.14 + rnd() * 0.72);
+        var gy = h * (0.935 + rnd() * 0.055);
+        var ga = Math.max(0, 1 - Math.abs(gx - w * 0.5) / (w * 0.45));
+        var gs = petalSprites[Math.floor(rnd() * petalSprites.length)];
+        var scale = (2.5 + rnd() * 3.5) / 8;
+        lctx.save();
+        lctx.translate(gx, gy);
+        lctx.rotate(rnd() * Math.PI);
+        lctx.scale(scale, scale * 0.75);
+        lctx.globalAlpha = 0.2 + ga * 0.5;
+        lctx.drawImage(gs, -16, -16);
+        lctx.restore();
+      }
+      lctx.globalAlpha = 1;
+      lctx.globalCompositeOperation = "source-over";
+
+      // Bright blossoms on top
+      blossoms.sort(function (a, b) { return a.z - b.z; });
+      for (var i = 0; i < blossoms.length; i++) {
+        var p = blossoms[i];
+        var sprite = bloomSprites[Math.min(TONES.length - 1, Math.floor(p.tone * TONES.length))][p.variant];
+        var s2 = p.size / 17;
+        lctx.save();
+        lctx.translate(p.x, p.y);
+        lctx.rotate(p.rot);
+        lctx.scale(s2, s2);
+        lctx.globalAlpha = 0.58 + p.z * 0.42;
+        lctx.drawImage(sprite, -28, -28);
+        lctx.restore();
+      }
+
+      var want = Math.round(Math.min(110, Math.max(55, w / 9)));
       fallers = [];
-      for (var i = 0; i < want; i++) fallers.push(spawnFaller(true));
+      for (var f = 0; f < want; f++) fallers.push(spawnFaller(true));
     }
 
     function drawStem(t) {
@@ -413,36 +534,44 @@
       ctx.clearRect(0, 0, w, h);
       ctx.globalCompositeOperation = "lighter";
       ctx.drawImage(layer, 0, 0, w, h);
-      ctx.globalCompositeOperation = "source-over";
 
-      ctx.font = FONT();
-      ctx.textBaseline = "top";
-
-      // A few blossoms flicker softly
+      // Slow shimmer through the blossoms
       for (var i = 0; i < sparkles.length; i += 2) {
         var s = sparkles[i];
-        var v = Math.sin(t * 1.7 + s.ph);
-        if (v < 0.86) continue;
-        ctx.fillStyle = "rgba(240,250,255," + (((v - 0.86) / 0.14) * 0.75).toFixed(3) + ")";
-        ctx.fillText("*", s.c * cellW, s.r * cellH);
+        var v = Math.sin(t * 1.5 + s.ph);
+        if (v < 0.82) continue;
+        var a = (v - 0.82) / 0.18;
+        ctx.fillStyle = "rgba(255,240,246," + (a * 0.5).toFixed(3) + ")";
+        ctx.beginPath();
+        ctx.arc(s.x, s.y, 1.4 + a * 1.6, 0, Math.PI * 2);
+        ctx.fill();
       }
+      ctx.globalCompositeOperation = "source-over";
     }
 
     function stepFallers(t, dt) {
+      var w = size.w;
+      var h = size.h;
       for (var i = 0; i < fallers.length; i++) {
         var p = fallers[i];
-        p.r += p.vy * dt;
+        p.y += p.vy * dt;
+        p.rot += p.vr * dt;
         p.ph += dt * 0.9;
 
-        var cc = p.c + Math.sin(p.ph * p.freq) * p.sway;
-        if (p.r > rows - 1) {
+        var px = p.x + Math.sin(p.ph * p.freq) * p.sway * 0.05;
+        if (p.y > h * 0.965) {
           fallers[i] = spawnFaller(false);
           continue;
         }
 
+        var scale = p.sz / 8;
+        ctx.save();
+        ctx.translate(px, p.y);
+        ctx.rotate(p.rot);
+        ctx.scale(scale, scale);
         ctx.globalAlpha = p.alpha;
-        ctx.fillStyle = INK[p.tone];
-        ctx.fillText(p.ch, cc * cellW, p.r * cellH);
+        ctx.drawImage(petalSprites[p.tone], -16, -16);
+        ctx.restore();
       }
       ctx.globalAlpha = 1;
     }
@@ -468,7 +597,9 @@
       var rect = canvas.getBoundingClientRect();
       if (rect.bottom > -80 && rect.top < window.innerHeight + 80) {
         drawStem(t);
+        ctx.globalCompositeOperation = "lighter";
         stepFallers(t, dt);
+        ctx.globalCompositeOperation = "source-over";
       }
       requestAnimationFrame(frame);
     }
