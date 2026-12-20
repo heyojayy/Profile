@@ -300,11 +300,6 @@ strong { font-weight: 600; color: var(--ink); }
   height: 100%;
 }
 
-.tree-3d {
-  width: 100%;
-  height: 100%;
-}
-
 .facts {
   display: grid;
   gap: 0;
