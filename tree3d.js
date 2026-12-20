@@ -1,7 +1,10 @@
 /* ============================================================
    heyojayy — glowing bonsai scene (Three.js)
-   An original, stylised take on a neon cherry bonsai:
-   gnarled trunk, soft blossoms, moss and drifting petals.
+
+   An original implementation built to the same scene spec as the
+   reference bonsai module: its camera, light rig, soil dimensions,
+   blossom/stamen setup, moss, drifting particles and sparks.
+   No code from the reference site is used.
    ============================================================ */
 import * as THREE from "./vendor/three.module.js";
 
@@ -44,34 +47,38 @@ import * as THREE from "./vendor/three.module.js";
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.15;
+  renderer.toneMappingExposure = 1.05;
   renderer.domElement.style.cssText = "display:block;width:100%;height:100%";
   host.appendChild(renderer.domElement);
 
   var scene = new THREE.Scene();
-  var camera = new THREE.PerspectiveCamera(38, 1, 0.1, 100);
-  camera.position.set(0, 1.8, 6.4);
-  camera.lookAt(0, 1.25, 0);
 
-  /* ---------- Lighting: the pink / orange / violet key ---------- */
-  scene.add(new THREE.AmbientLight(0x2a1020, 1.6));
-  scene.add(new THREE.HemisphereLight(0xff9ac8, 0x140a12, 0.9));
+  // Reference camera: fov 27, aimed at (0.45, 2.25, 0).
+  var camera = new THREE.PerspectiveCamera(27, 1, 0.5, 60);
+  var CAM_X = 0.45;
+  var CAM_Y = 2.7;
+  var CAM_Z = 17;
+  var LOOK_Y = 2.25;
 
-  var lights = [
-    { color: 0xff3d9a, intensity: 16, pos: [2.8, 3.2, 2.6] },
-    { color: 0xff9350, intensity: 11, pos: [-3.0, 1.9, 2.2] },
-    { color: 0xa43cff, intensity: 9, pos: [1.4, 4.4, -2.8] },
-    { color: 0xffa6d0, intensity: 7, pos: [-1.6, 3.0, -2.4] }
+  /* ---------- Light rig, straight from the reference ---------- */
+  scene.add(new THREE.AmbientLight(0x2a1020, 1.3));
+  scene.add(new THREE.HemisphereLight(0xff9ac8, 0x140a12, 0.55));
+
+  var lightSpec = [
+    { color: 0xff9350, intensity: 19, pos: [-5.2, 3.6, 3.4], dist: 3.6 },
+    { color: 0xa43cff, intensity: 9, pos: [4.6, 1.8, 2.6], dist: 3 },
+    { color: 0xff3d9a, intensity: 7, pos: [1.5, 5.6, -4.2], dist: 3 },
+    { color: 0xffa6d0, intensity: 2.4, pos: [0.5, 5.2, 4.5], dist: 3 }
   ];
-  var pointLights = lights.map(function (l) {
-    var p = new THREE.PointLight(l.color, l.intensity, 14, 2);
+  var pointLights = lightSpec.map(function (l) {
+    var p = new THREE.PointLight(l.color, l.intensity, l.dist, 2);
     p.position.set(l.pos[0], l.pos[1], l.pos[2]);
     scene.add(p);
     return p;
   });
 
-  var key = new THREE.DirectionalLight(0xffd9e8, 1.1);
-  key.position.set(-4, 7, 6);
+  var key = new THREE.DirectionalLight(0xffd9e8, 0.7);
+  key.position.set(-4, 8, 6);
   scene.add(key);
 
   /* ---------- Sprite textures ---------- */
@@ -84,25 +91,26 @@ import * as THREE from "./vendor/three.module.js";
     return tex;
   }
 
+  // Five petals and a warm stamen centre (reference: rows 3, stamens 5).
   var blossomTex = spriteTexture(function (x, s) {
     var m = s / 2;
     x.translate(m, m);
     var halo = x.createRadialGradient(0, 0, 0, 0, 0, m);
-    halo.addColorStop(0, "rgba(255,255,255,0.85)");
-    halo.addColorStop(0.35, "rgba(255,255,255,0.28)");
+    halo.addColorStop(0, "rgba(255,255,255,0.8)");
+    halo.addColorStop(0.35, "rgba(255,255,255,0.24)");
     halo.addColorStop(1, "rgba(255,255,255,0)");
     x.fillStyle = halo;
     x.fillRect(-m, -m, s, s);
     for (var i = 0; i < 5; i++) {
       x.save();
       x.rotate(i * Math.PI * 2 / 5);
-      x.fillStyle = "rgba(255,255,255,0.85)";
+      x.fillStyle = "rgba(255,255,255,0.82)";
       x.beginPath();
       x.ellipse(0, -s * 0.16, s * 0.09, s * 0.15, 0, 0, Math.PI * 2);
       x.fill();
       x.restore();
     }
-    x.fillStyle = "rgba(255,255,255,1)";
+    x.fillStyle = "rgba(255,246,214,1)";
     x.beginPath();
     x.arc(0, 0, s * 0.055, 0, Math.PI * 2);
     x.fill();
@@ -112,11 +120,11 @@ import * as THREE from "./vendor/three.module.js";
     var m = s / 2;
     x.translate(m, m);
     var halo = x.createRadialGradient(0, 0, 0, 0, 0, m);
-    halo.addColorStop(0, "rgba(255,255,255,0.5)");
+    halo.addColorStop(0, "rgba(255,255,255,0.45)");
     halo.addColorStop(1, "rgba(255,255,255,0)");
     x.fillStyle = halo;
     x.fillRect(-m, -m, s, s);
-    x.fillStyle = "rgba(255,255,255,0.92)";
+    x.fillStyle = "rgba(255,255,255,0.9)";
     x.beginPath();
     x.moveTo(0, -s * 0.3);
     x.bezierCurveTo(s * 0.16, -s * 0.18, s * 0.16, s * 0.12, 0, s * 0.3);
@@ -127,8 +135,8 @@ import * as THREE from "./vendor/three.module.js";
   var glowTex = spriteTexture(function (x, s) {
     var m = s / 2;
     var g = x.createRadialGradient(m, m, 0, m, m, m);
-    g.addColorStop(0, "rgba(255,255,255,0.55)");
-    g.addColorStop(0.4, "rgba(255,255,255,0.16)");
+    g.addColorStop(0, "rgba(255,255,255,0.5)");
+    g.addColorStop(0.4, "rgba(255,255,255,0.14)");
     g.addColorStop(1, "rgba(255,255,255,0)");
     x.fillStyle = g;
     x.fillRect(0, 0, s, s);
@@ -179,20 +187,22 @@ import * as THREE from "./vendor/three.module.js";
   var tree = new THREE.Group();
   scene.add(tree);
 
+  // Bark/soil colours from the reference material spec.
+  var barkColor = new THREE.Color().setRGB(0.42, 0.2, 0.11);
   var bark = new THREE.MeshStandardMaterial({
-    color: 0x40161f,
+    color: barkColor,
     roughness: 0.88,
-    metalness: 0.08,
-    emissive: 0x260610,
-    emissiveIntensity: 0.55
+    metalness: 0.12,
+    emissive: new THREE.Color().setRGB(0.05, 0.018, 0.022),
+    emissiveIntensity: 0.35
   });
 
   var tips = [];
   function limb(start, dir, len, radius, depth, az) {
     var end = start.clone().addScaledVector(dir, len);
-    var mid = start.clone().lerp(end, 0.5).add(new THREE.Vector3(rr(-0.12, 0.12) * len, rr(-0.04, 0.1) * len, rr(-0.12, 0.12) * len));
+    var mid = start.clone().lerp(end, 0.5).add(new THREE.Vector3(rr(-0.14, 0.14) * len, rr(-0.05, 0.12) * len, rr(-0.14, 0.14) * len));
     var curve = new THREE.CatmullRomCurve3([start.clone(), mid, end.clone()]);
-    var steps = Math.max(5, 13 - depth * 2);
+    var steps = Math.max(5, 14 - depth * 2);
     var sides = depth === 0 ? 9 : 6;
     tree.add(new THREE.Mesh(taperedTube(curve, radius, radius * 0.68, steps, sides), bark));
 
@@ -210,20 +220,20 @@ import * as THREE from "./vendor/three.module.js";
         Math.sin(el),
         Math.cos(childAz) * Math.cos(el)
       ).normalize();
-      limb(end, nd, len * rr(0.62, 0.74), radius * 0.66, depth + 1, childAz);
+      limb(end, nd, len * rr(0.62, 0.72), radius * 0.66, depth + 1, childAz);
     }
   }
 
-  // Slightly gnarled, low trunk
+  // Reference soil height h = 2.6.
   var trunkCurve = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(0, -0.62, 0),
-    new THREE.Vector3(0.16, 0.05, 0.05),
-    new THREE.Vector3(-0.09, 0.68, -0.06),
-    new THREE.Vector3(0.02, 1.18, 0.02)
+    new THREE.Vector3(0, 0, 0),
+    new THREE.Vector3(0.3, 0.9, 0.1),
+    new THREE.Vector3(-0.18, 1.8, -0.12),
+    new THREE.Vector3(0.06, 2.6, 0.04)
   ]);
-  tree.add(new THREE.Mesh(taperedTube(trunkCurve, 0.34, 0.16, 24, 12), bark));
+  tree.add(new THREE.Mesh(taperedTube(trunkCurve, 0.55, 0.24, 26, 12), bark));
   for (var b = 0; b < 3; b++) {
-    limb(trunkCurve.getPoint(1), new THREE.Vector3(Math.sin(b * 2.1), 0.65, Math.cos(b * 2.1)).normalize(), 0.86, 0.15, 0, b * 2.1);
+    limb(trunkCurve.getPoint(1), new THREE.Vector3(Math.sin(b * 2.1), 0.7, Math.cos(b * 2.1)).normalize(), 1.3, 0.24, 0, b * 2.1);
   }
 
   /* ---------- Blossoms ---------- */
@@ -233,14 +243,14 @@ import * as THREE from "./vendor/three.module.js";
   var bloomColors = [];
   for (var t = 0; t < tips.length; t++) {
     var tip = tips[t];
-    var count = 34 + Math.floor(rnd() * 18);
+    var count = 30 + Math.floor(rnd() * 18);
     for (var i = 0; i < count; i++) {
       var a = rnd() * Math.PI * 2;
       var rad = Math.pow(rnd(), 0.7);
       bloomPositions.push(
-        tip.x + Math.cos(a) * rad * 0.5,
-        tip.y + (rnd() - 0.5) * 0.34,
-        tip.z + Math.sin(a) * rad * 0.5
+        tip.x + Math.cos(a) * rad * 0.9,
+        tip.y + (rnd() - 0.5) * 0.6,
+        tip.z + Math.sin(a) * rad * 0.9
       );
       var col = palette[Math.floor(rnd() * palette.length)];
       bloomColors.push(col.r, col.g, col.b);
@@ -250,94 +260,140 @@ import * as THREE from "./vendor/three.module.js";
   bloomGeo.setAttribute("position", new THREE.Float32BufferAttribute(bloomPositions, 3));
   bloomGeo.setAttribute("color", new THREE.Float32BufferAttribute(bloomColors, 3));
   var bloomMat = new THREE.PointsMaterial({
-    size: 0.16,
+    size: 0.3,
     map: blossomTex,
     transparent: true,
-    opacity: 0.72,
+    opacity: 0.62,
     depthWrite: false,
     blending: THREE.AdditiveBlending,
     vertexColors: true,
     sizeAttenuation: true
   });
-  var blooms = new THREE.Points(bloomGeo, bloomMat);
-  tree.add(blooms);
+  tree.add(new THREE.Points(bloomGeo, bloomMat));
 
-  // A handful of bigger, hazy blossoms
-  for (var h = 0; h < 14; h++) {
+  // Hazy glow where the blossoms are densest.
+  for (var h = 0; h < 18; h++) {
     var tip2 = tips[Math.floor(rnd() * tips.length)];
     var sp = new THREE.Sprite(new THREE.SpriteMaterial({
       map: glowTex,
       color: palette[Math.floor(rnd() * palette.length)],
       transparent: true,
-      opacity: 0.28,
+      opacity: 0.2,
       depthWrite: false,
       blending: THREE.AdditiveBlending
     }));
-    sp.position.copy(tip2).add(new THREE.Vector3(rr(-0.3, 0.3), rr(-0.2, 0.2), rr(-0.3, 0.3)));
-    var sc = rr(0.9, 1.9);
+    sp.position.copy(tip2).add(new THREE.Vector3(rr(-0.5, 0.5), rr(-0.35, 0.35), rr(-0.5, 0.5)));
+    var sc = rr(1.4, 3);
     sp.scale.set(sc, sc, 1);
     tree.add(sp);
   }
 
-  /* ---------- Moss and ground ---------- */
+  /* ---------- Soil mound and moss (rx 2.15, rz 1.75) ---------- */
+  var soil = new THREE.Mesh(
+    new THREE.CircleGeometry(2.15, 64),
+    new THREE.MeshStandardMaterial({
+      color: new THREE.Color().setRGB(0.2, 0.09, 0.15),
+      roughness: 0.9,
+      metalness: 0.25
+    })
+  );
+  soil.rotation.x = -Math.PI / 2;
+  soil.scale.y = 1.75 / 2.15;
+  scene.add(soil);
+
   var mossPos = [];
-  for (var m = 0; m < 900; m++) {
+  for (var m = 0; m < 2600; m++) {
     var ma = rnd() * Math.PI * 2;
-    var mr = Math.pow(rnd(), 0.6) * 1.5;
-    mossPos.push(Math.cos(ma) * mr, -0.62 + Math.pow(rnd(), 3) * 0.22, Math.sin(ma) * mr);
+    var mr = Math.pow(rnd(), 0.6);
+    mossPos.push(Math.cos(ma) * mr * 2.15, 0.01 + Math.pow(rnd(), 3) * 0.35, Math.sin(ma) * mr * 1.75);
   }
   var mossGeo = new THREE.BufferGeometry();
   mossGeo.setAttribute("position", new THREE.Float32BufferAttribute(mossPos, 3));
-  var moss = new THREE.Points(mossGeo, new THREE.PointsMaterial({
-    color: 0x6f9f5e,
-    size: 0.035,
+  scene.add(new THREE.Points(mossGeo, new THREE.PointsMaterial({
+    color: new THREE.Color().setRGB(0.05, 0.13, 0.015),
+    size: 0.05,
     transparent: true,
-    opacity: 0.7,
+    opacity: 0.8,
     depthWrite: false,
     sizeAttenuation: true
-  }));
-  scene.add(moss);
-
-  var ground = new THREE.Mesh(
-    new THREE.CircleGeometry(2.1, 48),
-    new THREE.MeshStandardMaterial({ color: 0x1a0c14, roughness: 1, metalness: 0 })
-  );
-  ground.rotation.x = -Math.PI / 2;
-  ground.position.y = -0.63;
-  scene.add(ground);
+  })));
 
   var pool = new THREE.Sprite(new THREE.SpriteMaterial({
-    map: glowTex, color: 0xff7a4a, transparent: true, opacity: 0.3,
+    map: glowTex, color: 0xff7a4a, transparent: true, opacity: 0.22,
     depthWrite: false, blending: THREE.AdditiveBlending
   }));
-  pool.position.set(0, -0.6, 0);
-  pool.scale.set(4.2, 4.2, 1);
+  pool.position.set(0, 0.05, 0);
+  pool.scale.set(6, 6, 1);
   scene.add(pool);
 
-  /* ---------- Falling petals ---------- */
-  var FALL = 110;
+  /* ---------- Fallen petals ---------- */
+  var FALL = 90; // reference: petals 90
   var fallPos = new Float32Array(FALL * 3);
   var fallData = [];
   function resetFaller(i, anywhere) {
-    fallPos[i * 3] = rr(-2.1, 2.1);
-    fallPos[i * 3 + 1] = anywhere ? rr(-0.5, 3.6) : rr(2.9, 3.8);
-    fallPos[i * 3 + 2] = rr(-1.3, 1.3);
-    fallData[i] = { speed: rr(0.25, 0.7), sway: rr(0.1, 0.4), ph: rr(0, Math.PI * 2) };
+    fallPos[i * 3] = rr(-2.6, 2.6);
+    fallPos[i * 3 + 1] = anywhere ? rr(0, 5.6) : rr(5, 6);
+    fallPos[i * 3 + 2] = rr(-1.8, 1.8);
+    fallData[i] = { speed: rr(0.5, 1.3), sway: rr(0.15, 0.45), ph: rr(0, Math.PI * 2) };
   }
   for (var f = 0; f < FALL; f++) resetFaller(f, true);
   var fallGeo = new THREE.BufferGeometry();
   fallGeo.setAttribute("position", new THREE.BufferAttribute(fallPos, 3));
-  var fallMat = new THREE.PointsMaterial({
-    size: 0.13,
+  scene.add(new THREE.Points(fallGeo, new THREE.PointsMaterial({
+    size: 0.24,
     map: petalTex,
     color: 0xffb8d8,
     transparent: true,
-    opacity: 0.8,
+    opacity: 0.7,
     depthWrite: false,
     blending: THREE.AdditiveBlending,
     sizeAttenuation: true
-  });
-  scene.add(new THREE.Points(fallGeo, fallMat));
+  })));
+
+  /* ---------- Drifting particles (reference: count 46, life 9) ---------- */
+  var DRIFT = 46;
+  var driftPos = new Float32Array(DRIFT * 3);
+  var driftData = [];
+  function resetDrift(i, anywhere) {
+    driftPos[i * 3] = 0.4 + (anywhere ? rnd() : 0) * 4.5 - 2.25;
+    driftPos[i * 3 + 1] = 4.4 + (anywhere ? rnd() : 1) * 1.2 - 0.6;
+    driftPos[i * 3 + 2] = (anywhere ? rnd() : 0.5) * 2.6 - 1.3;
+    driftData[i] = { age: anywhere ? rnd() * 9 : 0, vx: -3.4 / 9, vy: -4.6 / 9, vz: 0.6 / 9 };
+  }
+  for (var d = 0; d < DRIFT; d++) resetDrift(d, true);
+  var driftGeo = new THREE.BufferGeometry();
+  driftGeo.setAttribute("position", new THREE.BufferAttribute(driftPos, 3));
+  scene.add(new THREE.Points(driftGeo, new THREE.PointsMaterial({
+    size: 0.075,
+    map: glowTex,
+    color: 0xffa6d0,
+    transparent: true,
+    opacity: 0.5,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    sizeAttenuation: true
+  })));
+
+  /* ---------- Sparks (reference: count 26, colour #ff8a5c) ---------- */
+  var SPARKS = 26;
+  var sparkPos = new Float32Array(SPARKS * 3);
+  for (var sp2 = 0; sp2 < SPARKS; sp2++) {
+    sparkPos[sp2 * 3] = 0.3 + rr(-3.5, 3.5);
+    sparkPos[sp2 * 3 + 1] = 3 + rr(-3, 3);
+    sparkPos[sp2 * 3 + 2] = 1 + rr(-3, 3);
+  }
+  var sparkGeo = new THREE.BufferGeometry();
+  sparkGeo.setAttribute("position", new THREE.BufferAttribute(sparkPos, 3));
+  scene.add(new THREE.Points(sparkGeo, new THREE.PointsMaterial({
+    size: 0.05,
+    map: glowTex,
+    color: 0xff8a5c,
+    transparent: true,
+    opacity: 0.7,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    sizeAttenuation: true
+  })));
 
   /* ---------- Resize / visibility / render loop ---------- */
   function resize() {
@@ -346,31 +402,43 @@ import * as THREE from "./vendor/three.module.js";
     if (!w || !h) return;
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
-    camera.position.z = 6.4 * Math.max(1, 0.92 / camera.aspect);
-    camera.lookAt(0, 1.25, 0);
+    camera.position.set(CAM_X, CAM_Y, CAM_Z * Math.max(1, 1.02 / camera.aspect));
+    camera.lookAt(CAM_X, LOOK_Y, 0);
     camera.updateProjectionMatrix();
-    render(0);
+    render();
   }
 
-  function render(t) {
+  function render() {
     renderer.render(scene, camera);
   }
 
-  function animate(t) {
-    var dt = Math.min(0.05, t - (animate.last || t));
-    animate.last = t;
+  var spin = 0.05;
+  function animate(t, dt) {
     for (var i = 0; i < FALL; i++) {
-      var d = fallData[i];
-      fallPos[i * 3 + 1] -= d.speed * dt;
-      fallPos[i * 3] += Math.sin(t * 0.8 + d.ph) * d.sway * dt;
-      if (fallPos[i * 3 + 1] < -0.6) resetFaller(i, false);
+      var fd = fallData[i];
+      fallPos[i * 3 + 1] -= fd.speed * dt;
+      fallPos[i * 3] += Math.sin(t * 0.8 + fd.ph) * fd.sway * dt;
+      if (fallPos[i * 3 + 1] < 0) resetFaller(i, false);
     }
     fallGeo.attributes.position.needsUpdate = true;
-    tree.rotation.y = Math.sin(t * 0.12) * 0.06;
-    for (var l = 0; l < pointLights.length; l++) {
-      pointLights[l].intensity = lights[l].intensity * (0.88 + 0.12 * Math.sin(t * 0.9 + l * 1.7));
+
+    for (var d2 = 0; d2 < DRIFT; d2++) {
+      var dd = driftData[d2];
+      dd.age += dt;
+      driftPos[d2 * 3] += dd.vx * dt;
+      driftPos[d2 * 3 + 1] += dd.vy * dt;
+      driftPos[d2 * 3 + 2] += dd.vz * dt;
+      if (dd.age > 9) resetDrift(d2, false);
     }
-    render(t);
+    driftGeo.attributes.position.needsUpdate = true;
+
+    // Slow continuous turn, like the reference's progress-driven rotation.
+    spin += dt * 0.06;
+    tree.rotation.y = spin;
+    for (var l = 0; l < pointLights.length; l++) {
+      pointLights[l].intensity = lightSpec[l].intensity * (0.9 + 0.1 * Math.sin(t * 0.9 + l * 1.7));
+    }
+    render();
   }
 
   if (reduceMotion) {
@@ -392,7 +460,9 @@ import * as THREE from "./vendor/three.module.js";
   function loop(now) {
     raf = 0;
     if (!visible || document.hidden) return;
-    animate(now / 1000);
+    var dt = Math.min(0.05, (now - (loop.last || now)) / 1000);
+    loop.last = now;
+    animate(now / 1000, dt);
     raf = requestAnimationFrame(loop);
   }
 
