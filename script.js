@@ -610,5 +610,7 @@
   }
 
   initWave();
-  initTree();
+
+  // The 3D scene calls this if WebGL is unavailable.
+  window.renderFallbackTree = initTree;
 })();
