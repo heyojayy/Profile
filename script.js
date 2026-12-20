@@ -243,28 +243,44 @@
       "230,246,255"
     ];
 
+    function leafCluster(x, y, len) {
+      var count = 58 + Math.floor(rnd() * 38);
+      var spread = len * 1.9 + Math.min(size.w, size.h) * 0.062;
+      for (var i = 0; i < count; i++) {
+        var a = rnd() * Math.PI * 2;
+        var r = Math.pow(rnd(), 1.3) * spread;
+        leaves.push({
+          x: x + Math.cos(a) * r * 1.15,
+          y: y + Math.sin(a) * r * 0.78,
+          rx: 2.4 + Math.pow(rnd(), 2) * 6,
+          ry: 1.3 + Math.pow(rnd(), 2) * 3,
+          rot: rnd() * Math.PI,
+          tone: rnd(),
+          ph: rnd() * Math.PI * 2
+        });
+      }
+    }
+
     function grow(x, y, ang, len, width, depth) {
       var x2 = x + Math.cos(ang) * len;
       var y2 = y + Math.sin(ang) * len;
       branches.push({ x1: x, y1: y, x2: x2, y2: y2, w: width, d: depth });
 
+      // A short side twig from the middle of mid-level branches
+      if (depth >= 1 && depth <= 3 && rnd() < 0.8) {
+        var t = 0.45 + rnd() * 0.25;
+        var sx = x + (x2 - x) * t;
+        var sy = y + (y2 - y) * t;
+        var sideAng = ang + (rnd() < 0.5 ? -1 : 1) * (0.7 + rnd() * 0.5);
+        var twigLen = len * (0.42 + rnd() * 0.22);
+        var tx = sx + Math.cos(sideAng) * twigLen;
+        var ty = sy + Math.sin(sideAng) * twigLen;
+        branches.push({ x1: sx, y1: sy, x2: tx, y2: ty, w: width * 0.5, d: depth + 1 });
+        leafCluster(tx, ty, twigLen * 0.7);
+      }
+
       if (depth >= 6 || len < 7) {
-        // Dense leaf cluster at the tip of the branch
-        var count = 58 + Math.floor(rnd() * 38);
-        var spread = len * 1.9 + Math.min(size.w, size.h) * 0.062;
-        for (var i = 0; i < count; i++) {
-          var a = rnd() * Math.PI * 2;
-          var r = Math.pow(rnd(), 1.3) * spread;
-          leaves.push({
-            x: x2 + Math.cos(a) * r * 1.15,
-            y: y2 + Math.sin(a) * r * 0.78,
-            rx: 2.4 + Math.pow(rnd(), 2) * 6,
-            ry: 1.3 + Math.pow(rnd(), 2) * 3,
-            rot: rnd() * Math.PI,
-            tone: rnd(),
-            ph: rnd() * Math.PI * 2
-          });
-        }
+        leafCluster(x2, y2, len);
         return;
       }
 
@@ -313,9 +329,25 @@
       size.h = h;
       size.dpr = Math.min(window.devicePixelRatio || 1, 2);
 
-      grow(w * 0.5, h * 0.97, -Math.PI / 2, h * 0.2, Math.max(10, w * 0.028), 0);
+      var baseX = w * 0.5;
+      var baseY = h * 0.97;
+      var trunkLen = h * 0.2;
+      var trunkTop = baseY - trunkLen;
 
-      // Static layer: glow, trunk, branches, canopy leaves
+      // Main trunk upward
+      grow(baseX, baseY, -Math.PI / 2, trunkLen, Math.max(10, w * 0.028), 0);
+
+      // Extra branches sprouting from along the trunk to fill the middle
+      var extras = 3;
+      for (var e = 0; e < extras; e++) {
+        var f = 0.22 + e * 0.22;
+        var ey = baseY - trunkLen * f;
+        var side = e % 2 === 0 ? -1 : 1;
+        var ea = -Math.PI / 2 + side * (0.5 + rnd() * 0.3);
+        grow(baseX, ey, ea, trunkLen * (0.55 + rnd() * 0.18), Math.max(6, w * 0.016), 1);
+      }
+
+      // Static layer: glow, branches, canopy leaves
       layer.width = canvas.width;
       layer.height = canvas.height;
       lctx.setTransform(size.dpr, 0, 0, size.dpr, 0, 0);
@@ -331,10 +363,11 @@
       lctx.fillStyle = g;
       lctx.fillRect(0, 0, w, h);
 
-      // Trunk and branches: layered blue strokes with a soft glow
+      // Branches: layered blue strokes with a soft glow (trunk drawn in drawStem)
       lctx.lineCap = "round";
       for (var b = 0; b < branches.length; b++) {
         var br = branches[b];
+        if (br.d === 0) continue;
         var lw = Math.max(1, br.w * (1 - br.d * 0.08));
         var mx = (br.x1 + br.x2) / 2;
         var my = (br.y1 + br.y2) / 2;
@@ -397,6 +430,58 @@
       for (var f = 0; f < want; f++) fallers.push(spawnFaller(true));
     }
 
+    function drawTrunk(t) {
+      var w = size.w;
+      var h = size.h;
+      var baseY = h * 0.97;
+      var topY = h * 0.77;
+      var x = w * 0.5;
+      var lw = Math.max(10, w * 0.028);
+      var span = baseY - topY;
+
+      // Breathing fade: the dissolve line sweeps up and down the lower trunk
+      var breath = 0.5 + 0.5 * Math.sin(t * 0.9);
+      var fadeStart = 0.08 + breath * 0.42;
+
+      var grad = ctx.createLinearGradient(x, baseY, x, topY);
+      grad.addColorStop(0, "rgba(46,122,194,0)");
+      grad.addColorStop(fadeStart, "rgba(46,122,194," + (0.12 + breath * 0.28).toFixed(3) + ")");
+      grad.addColorStop(1, "rgba(46,122,194,0.9)");
+
+      ctx.strokeStyle = grad;
+      ctx.lineWidth = lw * 0.62;
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(x, baseY);
+      ctx.quadraticCurveTo(x + w * 0.004, (baseY + topY) / 2, x, topY);
+      ctx.stroke();
+
+      var grad2 = ctx.createLinearGradient(x, baseY, x, topY);
+      grad2.addColorStop(0, "rgba(198,232,252,0)");
+      grad2.addColorStop(fadeStart, "rgba(198,232,252," + (0.06 + breath * 0.14).toFixed(3) + ")");
+      grad2.addColorStop(1, "rgba(198,232,252,0.35)");
+      ctx.strokeStyle = grad2;
+      ctx.lineWidth = Math.max(0.8, lw * 0.2);
+      ctx.beginPath();
+      ctx.moveTo(x, baseY);
+      ctx.quadraticCurveTo(x + w * 0.004, (baseY + topY) / 2, x, topY);
+      ctx.stroke();
+
+      // Dissolving motes rise and flicker around the fading base
+      for (var i = 0; i < 26; i++) {
+        var ph = i * 0.7;
+        var rise = (t * (0.18 + (i % 5) * 0.04) + i * 0.37) % 1;
+        var py = baseY - rise * span * (0.3 + fadeStart * 0.4);
+        var px = x + Math.sin(i * 2.4 + t * 0.7) * (5 + (i % 7) * 1.6);
+        var a = (1 - rise) * (0.25 + 0.35 * Math.max(0, Math.sin(t * 2.2 + ph)));
+        if (a <= 0.01) continue;
+        ctx.fillStyle = "rgba(198,232,252," + a.toFixed(3) + ")";
+        ctx.beginPath();
+        ctx.arc(px, py, 0.7 + a * 2.4, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
     function drawStem(t) {
       var w = size.w;
       var h = size.h;
@@ -406,6 +491,7 @@
       ctx.globalCompositeOperation = "lighter";
 
       ctx.drawImage(layer, 0, 0, w, h);
+      drawTrunk(t);
 
       // Soft twinkle over the canopy
       for (var i = 0; i < leaves.length; i += 5) {
