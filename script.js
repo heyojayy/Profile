@@ -1,5 +1,5 @@
 /* ============================================================
-   heyojayy — portfolio
+   replyingtojay — portfolio
    Nav state, scroll reveal, particle wave and particle tree
    ============================================================ */
 (function () {
