@@ -31,7 +31,7 @@
     html, body { min-height: 100%; }
     body {
       font-family: "Instrument Sans", "Helvetica Neue", Arial, sans-serif;
-      background: var(--bg);
+      background: linear-gradient(140deg, #9cd6f6 0%, #7fa6c4 45%, #5d7891 100%) fixed;
       color: var(--ink);
       display: grid;
       place-items: center;
@@ -42,7 +42,7 @@
     }
     .bg { position: fixed; inset: 0; z-index: 0; overflow: hidden; pointer-events: none; }
     .bg::before, .bg::after {
-      content: ""; position: absolute; border-radius: 50%; filter: blur(90px); opacity: 0.5;
+      content: ""; position: absolute; border-radius: 50%; filter: blur(90px); opacity: 0.22;
       animation: drift 14s ease-in-out infinite alternate;
     }
     .bg::before { width: 520px; height: 520px; background: var(--accent-deep); top: -160px; left: -120px; }
